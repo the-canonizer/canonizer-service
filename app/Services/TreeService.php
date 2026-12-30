@@ -61,7 +61,12 @@ class TreeService
         "topic_full_score" => $topicFullScore,
         "as_of_date" => $asOfDate,
         "submitter_nick_id" =>$submitter_nick_id,
-        "created_by_nick_id"=>$topicCreatedByNickId
+        "created_by_nick_id"=>$topicCreatedByNickId,
+        // The bot-excluded variant was built from the previous state of the topic, so clear it here.
+        // TreeController@find recomputes and stores it on the next request that needs it.
+        "tree_structure_excl_bots" => null,
+        "topic_score_excl_bots" => null,
+        "topic_full_score_excl_bots" => null,
         ];
 
         return $mongoArr;
