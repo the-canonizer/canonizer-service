@@ -123,6 +123,15 @@ class TreeService
                 $mongoArr = $this->prepareMongoArr($tree, $topic, $topicInReview, $asOfDate, $algo, $topicCreatedByNickId, $excludeBots);
                 $conditions = $this->getConditions($topicNumber, $algo, $asOfDate);
 
+                // The bot-excluded fields belong on the topic's current document. Under today's date they would
+                // create a newer document without the default tree, which hides the topic from topic lists.
+                if ($excludeBots) {
+                    $latest = TreeRepository::findLatestTree($conditions);
+                    if ($latest && count($latest) && $latest[0]['as_of_date'] <= $asOfDate) {
+                        $conditions['as_of_date'] = $latest[0]['as_of_date'];
+                    }
+                }
+
             } catch (CampTreeException | CampDetailsException | CampTreeCountException | CampSupportCountException | CampURLException | \Exception $th) {
                 return ["data" => [], "code" => 401, "success" => false, "error" => $th->getMessage()];
             }
