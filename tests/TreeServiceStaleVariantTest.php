@@ -43,6 +43,13 @@ class TreeServiceStaleVariantTest extends TestCase
 
             return $this->documents[$key];
         });
+        // Same as TreeRepository::findLatestTree: newest document, whatever its date.
+        TreeRepositoryFacade::shouldReceive('findLatestTree')->andReturnUsing(function ($conditions) {
+            return collect($this->documents)
+                ->where('topic_id', $conditions['topic_id'])
+                ->where('algorithm_id', $conditions['algorithm_id'])
+                ->sortByDesc('as_of_date')->take(1)->values();
+        });
     }
 
     protected function tearDown(): void
@@ -88,5 +95,36 @@ class TreeServiceStaleVariantTest extends TestCase
             $this->assertArrayHasKey(2, $document['tree_structure_excl_bots'][1]['children']);
             $this->assertSame(1500, $document['topic_id']);
         }
+    }
+
+    public function testBuildingIgnoreAiAgentsTreeOnALaterDayUsesTheExistingDocument()
+    {
+        $service = new TreeService();
+        $now = time();
+
+        $this->camps = [2 => ['camp_id' => 2]];
+        $service->upsertTree(1500, 'blind_popularity', $now - 3 * 86400, 1);
+        $service->upsertTree(1500, 'blind_popularity', $now, 1, [], true);
+
+        // A new document would hold no default tree, name or namespace, and topic lists read the newest one.
+        $this->assertCount(2, $this->documents, 'one document per algorithm');
+        foreach ($this->documents as $document) {
+            $this->assertSame('Topic', $document['topic_name']);
+            $this->assertArrayHasKey(2, $document['tree_structure'][1]['children']);
+            $this->assertArrayHasKey(2, $document['tree_structure_excl_bots'][1]['children']);
+        }
+    }
+
+    public function testBuildingIgnoreAiAgentsTreeForAPastDateLeavesTheNewerDocumentAlone()
+    {
+        $service = new TreeService();
+        $now = time();
+
+        $this->camps = [2 => ['camp_id' => 2]];
+        $service->upsertTree(1500, 'blind_popularity', $now, 1);
+        $service->upsertTree(1500, 'blind_popularity', $now - 3 * 86400, 1, [], true);
+
+        $newest = collect($this->documents)->sortByDesc('as_of_date')->first();
+        $this->assertNull($newest['tree_structure_excl_bots']);
     }
 }
