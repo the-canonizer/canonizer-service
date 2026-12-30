@@ -61,7 +61,12 @@ class TreeService
         "topic_full_score" => $topicFullScore,
         "as_of_date" => $asOfDate,
         "submitter_nick_id" =>$submitter_nick_id,
-        "created_by_nick_id"=>$topicCreatedByNickId
+        "created_by_nick_id"=>$topicCreatedByNickId,
+        // The bot-excluded variant was built from the previous state of the topic, so clear it here.
+        // TreeController@find recomputes and stores it on the next request that needs it.
+        "tree_structure_excl_bots" => null,
+        "topic_score_excl_bots" => null,
+        "topic_full_score_excl_bots" => null,
         ];
 
         return $mongoArr;
@@ -117,6 +122,15 @@ class TreeService
                 $asOfDate = DateTimeHelper::getAsOfDate($asOfTime);
                 $mongoArr = $this->prepareMongoArr($tree, $topic, $topicInReview, $asOfDate, $algo, $topicCreatedByNickId, $excludeBots);
                 $conditions = $this->getConditions($topicNumber, $algo, $asOfDate);
+
+                // The bot-excluded fields belong on the topic's current document. Under today's date they would
+                // create a newer document without the default tree, which hides the topic from topic lists.
+                if ($excludeBots) {
+                    $latest = TreeRepository::findLatestTree($conditions);
+                    if ($latest && count($latest) && $latest[0]['as_of_date'] <= $asOfDate) {
+                        $conditions['as_of_date'] = $latest[0]['as_of_date'];
+                    }
+                }
 
             } catch (CampTreeException | CampDetailsException | CampTreeCountException | CampSupportCountException | CampURLException | \Exception $th) {
                 return ["data" => [], "code" => 401, "success" => false, "error" => $th->getMessage()];
